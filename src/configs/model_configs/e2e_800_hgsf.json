@@ -1,8 +1,0 @@
-{
-    "base_model" : "regnety_008",
-    "temporal_shift_mode": "hgsf",
-    "num_frames_clip" : 100,
-    "num_classes" : 7,
-    "cbam": false,
-    "gru_layers": 1
-}
