@@ -20,7 +20,7 @@ from e2e.eval import process_frame_predictions
 from e2e.io import load_json, store_json, store_gz_json, clear_files
 from e2e.dataset import DATASETS, load_classes
 from e2e.score import compute_mAPs
-from e2e.e2e_model import E2EModel, OwnE2EModel
+from e2e.e2e_model import OwnE2EModel
 from e2e.tdeed_model import TDEEDModel
 from e2e.uglf_model import UGLFModel
 
@@ -372,11 +372,6 @@ def main(args):
             model_config = json.load(f)
         model_config['num_classes'] = len(classes) + 1
         model = UGLFModel(model_config)
-    else:
-        model = E2EModel(
-            len(classes) + 1, args.feature_arch, args.temporal_arch,
-            clip_len=args.clip_len, modality=args.modality,
-            multi_gpu=args.gpu_parallel)
 
     # save the model config to the save dir
     model_config_save_path = os.path.join(args.save_dir, 'model_config.json')

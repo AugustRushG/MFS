@@ -8,7 +8,7 @@ import torchvision.models as tv_models
 from torchvision.models import ResNet18_Weights, ResNet50_Weights
 
 from .common import step, BaseRGBModel
-from models.shift import make_temporal_shift
+from .shift import make_temporal_shift
 from .modules import FCPrediction, GRUPrediction, ObjectFusion
 from contextlib import nullcontext
 

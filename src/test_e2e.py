@@ -11,12 +11,10 @@ import numpy as np
 from e2e.frame import ActionSpotVideoDataset
 from e2e.io import load_json
 from e2e.dataset import load_classes
-from e2e.e2e_model import E2EModel as OfficialE2EModel, OwnE2EModel
+from e2e.e2e_model import OwnE2EModel
 from e2e.tdeed_model import TDEEDModel
 from e2e.uglf_model import UGLFModel
 from train_e2e import evaluate
-from models.e2e import E2EModel
-from models.model_utils import make_data_parallel, get_num_parameters, load_pretrained_model
 from ptflops import get_model_complexity_info
 
 
@@ -101,11 +99,6 @@ def official_main(model_dir, frame_dir, split, no_overlap, save, save_as, datase
             model_config = json.load(f)
         model_config['num_classes'] = len(classes)+1
         model = UGLFModel(model_config)
-    else:
-        model = OfficialE2EModel(
-            len(classes) + 1, config['feature_arch'], config['temporal_arch'],
-            clip_len=config['clip_len'], modality=config['modality'],
-            multi_gpu=config['gpu_parallel'])
     if checkpoint_path is None:
         print('Loading checkpoint from epoch', best_epoch)
         model.load(torch.load(os.path.join(
@@ -137,36 +130,6 @@ def official_main(model_dir, frame_dir, split, no_overlap, save, save_as, datase
     
     return model
 
-
-def own_main(checkpoint_path, frame_dir, split, no_overlap, save, save_as, dataset, model_config):
-    classes = load_classes(os.path.join('../data', dataset, 'class.txt'))
-
-    with open(model_config, 'r') as f:
-            model_config = json.load(f)
-
-    clip_length = model_config['num_frames_clip'] 
-
-    model = E2EModel(model_config)
-    gpu_idx = int(os.environ["LOCAL_RANK"])
-    device = torch.device(f'cuda:{gpu_idx}')
-    model=load_pretrained_model(model, checkpoint_path, gpu_idx) # load the model 
-    model.to(device)
-
-    split_path = os.path.join('../data', dataset, '{}.json'.format(split))
-    split_data = ActionSpotVideoDataset(
-        classes, split_path, frame_dir, 'rgb', clip_length,
-        overlap_len=0 if no_overlap else clip_length // 2,
-        crop_dim=224)
-
-    pred_file = None
-    if save_as is not None:
-        pred_file = save_as
-
-    if pred_file is not None:
-        print('Saving predictions:', pred_file)
-
-    evaluate(model, split_data, split.upper(), classes, pred_file,
-             calc_stats=False)
 
 
 def load_check(model, checkpoint_path):

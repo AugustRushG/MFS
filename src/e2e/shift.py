@@ -1,15 +1,14 @@
-import math
 import torch
-import torch.nn as nn
 import torchvision
+import torch.nn as nn
 import timm
-
+import math
 from .impl.tsm import TemporalShift
-from .impl.gsm import _GSM
-
+from .impl.gsm import _GSM, HGSM, HAGSM
+from .impl.gsf import _GSF, HGSF
 
 class GatedShift(nn.Module):
-    def __init__(self, net, n_segment, n_div):
+    def __init__(self, net, n_segment, n_div, mode):
         super(GatedShift, self).__init__()
 
         if isinstance(net, torchvision.models.resnet.BasicBlock):
@@ -24,25 +23,74 @@ class GatedShift(nn.Module):
             raise NotImplementedError(type(net))
 
         self.fold_dim = math.ceil(channels // n_div / 4) * 4
-        self.gsm = _GSM(self.fold_dim, n_segment)
+        if mode == 'gsm':
+            self.gs = _GSM(self.fold_dim, n_segment)
+            print('=> Using GSM, fold dim: {} / {}'.format(
+                self.fold_dim, channels), flush=True)
+        elif mode == 'gsf':
+            self.gs = _GSF(self.fold_dim, n_segment, 100)
+            print('=> Using GSF, fold dim: {} / {}'.format(
+                self.fold_dim, channels), flush=True)
         self.net = net
         self.n_segment = n_segment
-        print('=> Using GSM, fold dim: {} / {}'.format(
-            self.fold_dim, channels))
+       
 
     def forward(self, x):
         y = torch.zeros_like(x)
-        y[:, :self.fold_dim, :, :] = self.gsm(x[:, :self.fold_dim, :, :])
+        y[:, :self.fold_dim, :, :] = self.gs(x[:, :self.fold_dim, :, :])
+        y[:, self.fold_dim:, :, :] = x[:, self.fold_dim:, :, :]
+        return self.net(y)
+    
+
+class HGatedShift(nn.Module):
+    def __init__(self, net, n_segment, n_div, mode, dilations, num_heads):
+        super(HGatedShift, self).__init__()
+
+        if isinstance(net, torchvision.models.resnet.BasicBlock):
+            channels = net.conv1.in_channels
+        elif isinstance(net, torchvision.ops.misc.ConvNormActivation):
+            channels = net[0].in_channels
+        elif isinstance(net, timm.layers.conv_bn_act.ConvBnAct):
+            channels = net.conv.in_channels
+        elif isinstance(net, nn.Conv2d):
+            channels = net.in_channels
+        else:
+            raise NotImplementedError(type(net))
+
+        self.fold_dim = math.ceil(channels // n_div / 4) * 4
+        if mode == 'hgsm':
+            self.gs = HGSM(self.fold_dim, n_segment, dilations=dilations)
+            print('=> Using HGSM, fold dim: {} / {}, {}'.format(
+                self.fold_dim, channels, dilations), flush=True)
+        elif mode == 'hgsf':
+            self.gs = HGSF(self.fold_dim, n_segment, dilations=dilations)
+            print('=> Using HGSF, fold dim: {} / {}, {}'.format(
+                self.fold_dim, channels, dilations), flush=True)
+        elif mode == 'hagsm':
+            self.gs = HAGSM(self.fold_dim, n_segment, dilations=dilations, num_heads=num_heads)
+            print('=> Using HAGSM, fold dim: {} / {}, {}, number of heads {}'.format(
+                self.fold_dim, channels, dilations, num_heads), flush=True)
+        self.net = net
+        self.n_segment = n_segment
+       
+
+    def forward(self, x):
+        y = torch.zeros_like(x)
+        y[:, :self.fold_dim, :, :] = self.gs(x[:, :self.fold_dim, :, :])
         y[:, self.fold_dim:, :, :] = x[:, self.fold_dim:, :, :]
         return self.net(y)
 
 
-# Adapted from: https://github.com/mit-han-lab/temporal-shift-module/blob/master/ops/temporal_shift.py
-def make_temporal_shift(net, clip_len, is_gsm=False):
+
+def make_temporal_shift(net, clip_len, mode, configs=None):
 
     def _build_shift(net):
-        if is_gsm:
-            return GatedShift(net, n_segment=clip_len, n_div=4)
+        if mode == 'gsm' or mode == 'gsf':
+            return GatedShift(net, n_segment=clip_len, n_div=4, mode=mode)
+        elif mode == 'hgsm' or mode == 'hgsf' or mode == 'hagsm':
+            dilations = configs['dilations']
+            num_heads = configs['num_heads']
+            return HGatedShift(net, n_segment=clip_len, n_div=4, mode=mode, dilations=dilations, num_heads=num_heads)
         else:
             return TemporalShift(net, n_segment=clip_len, n_div=8)
 
@@ -83,6 +131,7 @@ def make_temporal_shift(net, clip_len, is_gsm=False):
         make_block_temporal(net.s2)
         make_block_temporal(net.s3)
         make_block_temporal(net.s4)
+    
 
     elif isinstance(net, timm.models.convnext.ConvNeXt):
         n_round = 1
@@ -107,3 +156,7 @@ def make_temporal_shift(net, clip_len, is_gsm=False):
 
     else:
         raise NotImplementedError('Unsupported architecture')
+
+
+
+

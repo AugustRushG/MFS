@@ -18,8 +18,8 @@ from torchvision.models import ResNet18_Weights, ResNet50_Weights
 
 #Local imports
 from .common import BaseRGBModel
-from e2e.modules import EDSGPMIXERLayers, FCLayers, FC2Layers, step, process_prediction, process_double_head, process_labels
-from models.shift import make_temporal_shift
+from .modules import EDSGPMIXERLayers, FCLayers, FC2Layers, step, process_prediction, process_double_head, process_labels
+from .shift import make_temporal_shift
 
 class TDEEDModel(BaseRGBModel):
 
