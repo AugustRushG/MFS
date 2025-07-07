@@ -1,0 +1,8 @@
+{
+    "backbone" : "resnet_50",
+    "pretrained" : true,
+    "mode": "hagsm",
+    "dilations": [1,3,5],
+    "num_heads": 2,
+    "clip_len": 8
+}

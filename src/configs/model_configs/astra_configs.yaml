@@ -1,0 +1,17 @@
+model_cfg:
+  feature_augmentation: false
+  mixup: false
+  mixup_nqueue: 2
+  mixup_balanced: true
+  mixup_alpha: 1.0
+  mixup_beta: 0.6
+  dim: 512
+  dropout: 0.4
+  TE_layers: 3
+  TE_hierarchical: true
+  TD_layers: 3
+  num_classes: 17
+  uncertainty: true
+  uncertainty_mode: "loglikelihood"
+  temporal_drop_p: 0.5
+  random_switch_p: 0.3

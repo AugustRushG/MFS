@@ -1,0 +1,10 @@
+**/data
+*.pyc
+**/logs
+**/checkpoints
+**/pretrained_models
+*.out
+**/results
+**/images_examples
+**/var_logs
+*.jpg

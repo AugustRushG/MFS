@@ -1,0 +1,9 @@
+{
+    "base_model" : "regnety_002",
+    "temporal_shift_mode": "gsm",
+    "num_frames_clip" : 100,
+    "num_classes" : 7,
+    "cbam": false,
+    "dilations": null,
+    "gru_layers": 1
+}

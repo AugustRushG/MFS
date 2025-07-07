@@ -1,0 +1,6 @@
+{
+    "backbone" : "resnet_50",
+    "pretrained" : true,
+    "mode" : "gsf",
+    "clip_len": 8
+}

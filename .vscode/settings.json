@@ -1,0 +1,14 @@
+{
+    "python.analysis.exclude": [
+        "**/node_modules",
+        "**/__pycache__",
+        "**/build",
+        ".git",
+        "myenv/**",
+        "**/data",
+        "**/checkpoints",
+        "**/logs",
+        "**/results",
+        "**/images_examples",
+    ]
+}
