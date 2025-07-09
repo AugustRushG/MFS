@@ -127,6 +127,6 @@ python eval.py -d $DATASET -s test "../results/$FOLDER_NAME.json"
 
 All pretrained and trained checkpoints can be found at the following link:
 
-👉 [Google Drive – Checkpoints](https://drive.google.com/drive/folders/1Lqpwq8xy2CkYteBocnsRD_8BCELR66Ze?usp=sharing)
+👉 [Checkpoints](https://anonymous.4open.science/r/MSAGSM_Checkpoints-AEF0/)
 
 Please download the desired checkpoint files from the folder above.

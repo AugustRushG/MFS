@@ -176,9 +176,6 @@ if __name__ == '__main__':
     model = official_main(configs.model_dir, configs.frame_dir, configs.split,
               configs.no_overlap, configs.save, configs.save_as,
               configs.dataset, configs.model_config, configs.model_choice, configs.checkpoint_path)
-    # own_main(configs.checkpoint_path, configs.frame_dir, configs.split,
-    #           configs.no_overlap, configs.save, configs.save_as,
-    #           configs.dataset, configs.model_config)
 
 
     # model_config = 'configs/model_configs/e2e_200_hagsm_at3.json'
