@@ -130,3 +130,5 @@ All pretrained and trained checkpoints can be found at the following link:
 👉 [Checkpoints](https://anonymous.4open.science/r/MSAGSM_Checkpoints-AEF0/)
 
 Please download the desired checkpoint files from the folder above.
+
+To evaluate using the pretrained checkpoints, please refer to the provided test_checkpoints.sh script within the repository.
