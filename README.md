@@ -22,7 +22,6 @@ conda activate msagsm
 ## 📂 Dataset Preparation
 
 A total of **four datasets** are used in this repository.  
-Additional datasets, including **SoccerNet**, will be added soon.
 
 For dataset construction — including frame extraction, file renaming, and data loaders — please refer to the official E2E implementation:  
 
@@ -46,8 +45,6 @@ The implementation of **MSAGSM** is located in the following folder:
 ```text
 <src/e2e/impl/gsm.py>
 ```
-
-
 
 ## 🚀 Basic Usage
 
