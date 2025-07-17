@@ -29,7 +29,7 @@ For dataset construction — including frame extraction, file renaming, and data
 
 ### 🏓 Table Tennis Australia Dataset
 
-To access the **TTA Dataset**, please email us directly.  
+To access the **TTA Dataset**, which will be available with the camera ready version please email us directly as this is strictly research only.
 We will send you a form to complete.  
 Once the signed form is received, we will share the dataset with you.  
 
