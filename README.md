@@ -54,6 +54,7 @@ The implementation of **MSAGSM** is located in the following folder:
 Below are some example commands to help you get started with running the MSAGSM implementation.
 
 ### 1️⃣ Clone the repository and set up the environment
+
 ```bash
 git clone https://github.com/yourname/MSAGSM.git
 cd MSAGSM
