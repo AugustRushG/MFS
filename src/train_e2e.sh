@@ -11,9 +11,9 @@ export NCCL_P2P_DISABLE=1
 export HOST_NODE_ADDR=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n1)
 
 
-MODEL_CONFIG="configs/model_configs/e2e_200_hagsm.json"
+MODEL_CONFIG="configs/model_configs/e2e_200_mfs.json"
 DATASET="tennis"  # 'tennis', 'finediving', 'fs_comp', 'tta_event'
-FOLDER_NAME="E2E_REG200_HAGSM_Tennis"  # Name for the log folder
+FOLDER_NAME="E2E_REG200_MFS_Tennis"  # Name for the log folder
 FRAME_DIR="../data/tennis/frames"
 SAVE_DIR="../logs/$FOLDER_NAME"
 MODEL_CHOICE="own_e2e" # 'own_e2e', 'tdeed', 'uglf'

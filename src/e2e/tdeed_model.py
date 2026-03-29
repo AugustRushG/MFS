@@ -70,10 +70,10 @@ class TDEEDModel(BaseRGBModel):
             temporal_shift_mode = args['temporal_shift_mode']
             if temporal_shift_mode is not None:
                 # Add Temporal Shift Modules
-                if temporal_shift_mode == 'hgsm' or temporal_shift_mode == 'hgsf' or temporal_shift_mode == 'hagsm':
-                   module_config  = {'dilations': args['dilations'], 'num_heads': args['num_heads']}
-                else :
-                   module_config = None
+                if temporal_shift_mode in ('hgsm', 'hgsf', 'mfs'):
+                    module_config = {'dilations': args['dilations'], 'num_heads': args['num_heads']}
+                else:
+                    module_config = None
                 make_temporal_shift(features, self._clip_len, mode=temporal_shift_mode, configs=module_config)
                 self._require_clip_len = self._clip_len
 

@@ -4,8 +4,9 @@ import torch.nn as nn
 import timm
 import math
 from .impl.tsm import TemporalShift
-from .impl.gsm import _GSM, HGSM, HAGSM
+from .impl.gsm import _GSM, HGSM
 from .impl.gsf import _GSF, HGSF
+from .impl.mfs import MFS
 
 class GatedShift(nn.Module):
     def __init__(self, net, n_segment, n_div, mode):
@@ -66,9 +67,9 @@ class HGatedShift(nn.Module):
             self.gs = HGSF(self.fold_dim, n_segment, dilations=dilations)
             print('=> Using HGSF, fold dim: {} / {}, {}'.format(
                 self.fold_dim, channels, dilations), flush=True)
-        elif mode == 'hagsm':
-            self.gs = HAGSM(self.fold_dim, n_segment, dilations=dilations, num_heads=num_heads)
-            print('=> Using HAGSM, fold dim: {} / {}, {}, number of heads {}'.format(
+        elif mode == 'mfs':
+            self.gs = MFS(self.fold_dim, n_segment, dilations=dilations, num_heads=num_heads)
+            print('=> Using MFS, fold dim: {} / {}, {}, number of heads {}'.format(
                 self.fold_dim, channels, dilations, num_heads), flush=True)
         self.net = net
         self.n_segment = n_segment
@@ -87,7 +88,7 @@ def make_temporal_shift(net, clip_len, mode, configs=None):
     def _build_shift(net):
         if mode == 'gsm' or mode == 'gsf':
             return GatedShift(net, n_segment=clip_len, n_div=4, mode=mode)
-        elif mode == 'hgsm' or mode == 'hgsf' or mode == 'hagsm':
+        elif mode == 'hgsm' or mode == 'hgsf' or mode == 'mfs':
             dilations = configs['dilations']
             num_heads = configs['num_heads']
             return HGatedShift(net, n_segment=clip_len, n_div=4, mode=mode, dilations=dilations, num_heads=num_heads)

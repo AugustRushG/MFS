@@ -178,13 +178,13 @@ if __name__ == '__main__':
               configs.dataset, configs.model_config, configs.model_choice, configs.checkpoint_path)
 
 
-    # model_config = 'configs/model_configs/e2e_200_hagsm_at3.json'
+    # model_config = 'configs/model_configs/e2e_200_mfs_at3.json'
     # with open(model_config, 'r') as f:
     #     model_config = json.load(f)
     # model_config['num_classes'] = 5
     # model = OwnE2EModel(model_config, device='cpu')
     # # model = TDEEDModel(args=model_config, device='cpu')
-    # checkpoint_path = '../logs/official_E2E_Reg200_(HAGSM)_(FineDiving)_[1,2,3]_at1/checkpoint_014.pt'
+    # checkpoint_path = '../logs/official_E2E_Reg200_(MFS)_(FineDiving)_[1,2,3]_at1/checkpoint_014.pt'
     # model = load_check(model, checkpoint_path)
 
     print("Total parameters:", sum(p.numel() for p in model._model.parameters()))

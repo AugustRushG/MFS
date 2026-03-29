@@ -1,7 +1,7 @@
 {
     "base_model" : "regnety_002",
-    "temporal_shift_mode": "hagsm",
-    "dilations":[1,2,3,4,5,6],
+    "temporal_shift_mode": "mfs",
+    "dilations":[1,2,3,4,5,6,7,8,9],
     "num_heads": 2,
     "num_frames_clip" : 100,
     "num_classes" : 7,

@@ -81,9 +81,9 @@ You can create a new configuration file with your preferred hyperparameters or u
 
 ```bash
 # Configuration
-MODEL_CONFIG="configs/model_configs/e2e_200_hagsm.json"
+MODEL_CONFIG="configs/model_configs/e2e_200_mfs.json"
 DATASET="tennis"  # Options: 'tennis', 'finediving', 'fs_comp', 'tta_event'
-FOLDER_NAME="E2E_REG200_HAGSM_Tennis"  # Folder name for logs
+FOLDER_NAME="E2E_REG200_MFS_Tennis"  # Folder name for logs
 FRAME_DIR="../data/tennis/frames"
 SAVE_DIR="../logs/$FOLDER_NAME"
 MODEL_CHOICE="own_e2e"  # Options: 'own_e2e', 'tdeed', 'uglf'

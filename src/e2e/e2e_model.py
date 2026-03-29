@@ -64,10 +64,10 @@ class OwnE2EModel(BaseRGBModel):
             temporal_shift_mode = model_config['temporal_shift_mode']
             if temporal_shift_mode is not None:
                 # Add Temporal Shift Modules
-                if temporal_shift_mode == 'hgsm' or temporal_shift_mode == 'hgsf' or temporal_shift_mode == 'hagsm':
-                   module_config  = {'dilations': model_config['dilations'], 'num_heads': model_config['num_heads']}
-                else :
-                   module_config = None
+                if temporal_shift_mode in ('hgsm', 'hgsf', 'mfs'):
+                    module_config = {'dilations': model_config['dilations'], 'num_heads': model_config['num_heads']}
+                else:
+                    module_config = None
                 own_make_temporal_shift(features, clip_len, mode=temporal_shift_mode, configs=module_config)
                 self._require_clip_len = clip_len
 
@@ -197,7 +197,7 @@ class OwnE2EModel(BaseRGBModel):
 
 if __name__ == '__main__':
     import json
-    model_config_path = 'configs/model_configs/e2e_res18_deephagsm.json'
+    model_config_path = 'configs/model_configs/e2e_res18_deepmfs.json'
     with open(model_config_path, 'r') as f:
         model_config = json.load(f)
     device = 'cpu'

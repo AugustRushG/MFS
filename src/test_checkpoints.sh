@@ -12,7 +12,7 @@ export HOST_NODE_ADDR=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n1
 
 
 DATASET="tta_event"  # 'tennis', 'finediving', 'fs_comp', 'tta_event'
-FOLDER_NAME="e2e_200_tta_hagsm"  # Name for the log folder
+FOLDER_NAME="e2e_200_tta_mfs"  # Name for the log folder
 FRAME_DIR="/home/s224705071/github/AS_PED/data/tta_event/frames"
 SAVE_DIR="../checkpoints/$FOLDER_NAME"
 MODEL_CHOICE="own_e2e" # 'own_e2e', 'tdeed', 'uglf'
