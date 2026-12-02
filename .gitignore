@@ -1,10 +1,19 @@
-**/data
+# Python
+__pycache__/
 *.pyc
+
+# Data, checkpoints and outputs
+**/data
 **/logs
 **/checkpoints
 **/pretrained_models
-*.out
 **/results
 **/images_examples
 **/var_logs
+*.out
 *.jpg
+*.pt
+src/output.png
+
+# Editor
+.vscode/

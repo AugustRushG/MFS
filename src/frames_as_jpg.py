@@ -4,14 +4,13 @@ import os
 import argparse
 import subprocess
 from typing import NamedTuple
-import numpy as np
 import cv2
 cv2.setNumThreads(0)
 from tqdm import tqdm
 from multiprocessing import Pool
 
 
-from utils.io import load_json
+from e2e.io import load_json
 
 
 FS_LABEL_DIR = '../data/fs_comp'
@@ -107,8 +106,6 @@ def get_tennis_tasks(video_dir, out_dir, max_height):
 
 def extract_frames(task):
     vc = cv2.VideoCapture(task.video_path)
-    fps = vc.get(cv2.CAP_PROP_FPS)
-    exp_num_frames = int(vc.get(cv2.CAP_PROP_FRAME_COUNT))
     w = int(vc.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(vc.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
@@ -117,8 +114,6 @@ def extract_frames(task):
         ow = int(w / h * task.max_height)
     else:
         oh, ow = h, w
-
-    # assert np.isclose(fps, task.target_fps), (fps, task.target_fps)
 
     if task.out_path is not None:
         os.makedirs(task.out_path, exist_ok=True)

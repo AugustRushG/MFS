@@ -560,35 +560,3 @@ class ActionSpotVideoDataset(Dataset):
         print('{} : {} videos, {} frames ({} stride), {:0.5f}% non-bg'.format(
             self._src_file, len(self._labels), num_frames, self._stride,
             num_events / num_frames * 100))
-    
-
-
-if __name__ == "__main__":
-    from .dataset import load_classes
-    dataset_type = 'tta_event'
-    split = 'train'
-    classes = load_classes(f'../data/{dataset_type}/class.txt')
-
-    dataset = ActionSpotVideoDataset(classes=classes, label_file=f'../data/{dataset_type}/{split}.json', 
-                                     frame_dir=f'../data/{dataset_type}/frames', modality='rgb', clip_len=100)
-    
-    # Print out dataset information.
-    print("Total number of clips in dataset:", len(dataset))
-    dataset.print_info()
-
-    # Retrieve the first sample
-    sample = dataset[28]
-    video_name = sample['video']
-    clip_start = sample['start']
-    clip_frame_count = dataset._clip_len  # get the clip length defined in your dataset
-
-    # Get full labels for the video
-    full_video_labels = dataset.get_labels(video_name)
-
-    # Extract the labels corresponding to the clip frames
-    clip_labels = full_video_labels[clip_start:clip_start + clip_frame_count]
-
-    print("Video name:", video_name)
-    print("Clip start index:", clip_start)
-    print("Clip frame count:", clip_frame_count)
-    print("Clip labels:", clip_labels)

@@ -30,7 +30,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 import torch
 from torch import nn
-from torch.cuda import FloatTensor as ftens
 
 
 class _GSM(nn.Module):
@@ -48,10 +47,13 @@ class _GSM(nn.Module):
         self.relu = nn.ReLU()
 
     def lshift_zeroPad(self, x):
-        return torch.cat((x[:,:,1:], ftens(x.size(0), x.size(1), 1, x.size(3), x.size(4)).fill_(0)), dim=2)
+        # float32 zeros keep the output in float32 under autocast
+        zeros = torch.zeros_like(x[:, :, :1], dtype=torch.float32)
+        return torch.cat((x[:, :, 1:], zeros), dim=2)
 
     def rshift_zeroPad(self, x):
-        return torch.cat((ftens(x.size(0), x.size(1), 1, x.size(3), x.size(4)).fill_(0), x[:,:,:-1]), dim=2)
+        zeros = torch.zeros_like(x[:, :, :1], dtype=torch.float32)
+        return torch.cat((zeros, x[:, :, :-1]), dim=2)
 
     def forward(self, x):
         # x: [B*T, C, H, W]
@@ -82,43 +84,6 @@ class _GSM(nn.Module):
                        y_group2.contiguous().view(batchSize, self.fPlane//2, self.num_segments, *shape[1:])), dim=1)
 
         return y.permute(0, 2, 1, 3, 4).contiguous().view(batchSize*self.num_segments, *shape)
-
-
-
-class TokenGSM(nn.Module):
-    def __init__(self, channels, shift_ratio=0.25):
-        super().__init__()
-        self.channels = channels
-        self.shift_size = int(channels * shift_ratio)
-
-        # Gating mechanism (optional)
-        self.gate = nn.Sequential(
-            nn.Conv2d(channels, channels, kernel_size=1),
-            nn.Sigmoid()
-        )
-
-    def forward(self, x):
-        # x: [B, T, N, C]
-        B, T, N, C = x.shape
-        x = x.permute(0, 2, 1, 3).contiguous()  # [B, N, T, C]
-
-        out = torch.zeros_like(x)
-
-        # Split channels
-        c1 = x[:, :, :-1, :self.shift_size]     # shift forward
-        c2 = x[:, :, 1:, self.shift_size:2*self.shift_size]  # shift backward
-        c_rest = x[:, :, :, 2*self.shift_size:] # stay
-
-        out[:, :, 1:, :self.shift_size] = c1
-        out[:, :, :-1, self.shift_size:2*self.shift_size] = c2
-        out[:, :, :, 2*self.shift_size:] = c_rest
-
-        # Optional: gated fusion
-        g = self.gate(x.permute(0, 2, 1, 3))  # back to [B, T, N, C]
-        out = g * out.permute(0, 2, 1, 3) + (1 - g) * x.permute(0, 2, 1, 3)
-
-        return out
-    
 
 
 class HGSM(nn.Module):

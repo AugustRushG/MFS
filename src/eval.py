@@ -15,6 +15,9 @@ def get_args():
     parser.add_argument('pred_file', help='Path to predictions or model dirs')
 
     parser.add_argument('-d', '--dataset', type=str, choices=DATASETS)
+    parser.add_argument('--label_dir', type=str,
+                        help='Dir with the json labels '
+                             '(default: ../data/<dataset>)')
     parser.add_argument('-s', '--split', type=str, required=True,
                         choices=['train', 'test', 'val'])
 
@@ -42,7 +45,7 @@ def get_pred_file(pred_dir, split):
     raise FileNotFoundError('No suitable prediction file!')
 
 
-def main(dataset, pred_file, split, nms_window, tolerances, start):
+def main(dataset, label_dir, pred_file, split, nms_window, tolerances, start):
     # Infer the name of the prediction file
     if os.path.isdir(pred_file):
         if dataset is None:
@@ -63,7 +66,9 @@ def main(dataset, pred_file, split, nms_window, tolerances, start):
     pred = (load_gz_json if pred_file.endswith('.gz') else load_json)(
             pred_file)
 
-    truth = load_json(os.path.join('../data', dataset, '{}.json'.format(split)))
+    if label_dir is None:
+        label_dir = os.path.join('../data', dataset)
+    truth = load_json(os.path.join(label_dir, '{}.json'.format(split)))
 
     if start:
         assert dataset == 'finegym'

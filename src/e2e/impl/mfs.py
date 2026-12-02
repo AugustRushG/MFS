@@ -3,11 +3,15 @@ from torch import nn
 
 
 class MFS(nn.Module):
+    """Multi-Focus Temporal Shifting: gated shifts at several dilations with
+    multi-head spatial attention."""
+
     def __init__(self, fPlane, num_segments=3, dilations=[1, 2], num_heads=4):
         """
         fPlane: number of input channels
         num_segments: number of frames
         dilations: list of dilation values, e.g., [1, 2, 4]
+        num_heads: number of spatial attention heads
         """
         super(MFS, self).__init__()
         self.fPlane = fPlane

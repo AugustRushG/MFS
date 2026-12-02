@@ -5,17 +5,12 @@ import os
 import argparse
 import re
 import torch
-import json
-import numpy as np
 
+from e2e.build import MODEL_CHOICES, build_model
 from e2e.frame import ActionSpotVideoDataset
 from e2e.io import load_json
-from e2e.dataset import load_classes
-from e2e.e2e_model import OwnE2EModel
-from e2e.tdeed_model import TDEEDModel
-from e2e.uglf_model import UGLFModel
+from e2e.dataset import DATASETS, load_classes
 from train_e2e import evaluate
-from ptflops import get_model_complexity_info
 
 
 def get_args():
@@ -32,13 +27,21 @@ def get_args():
                       help='Save predictions with default names')
     save.add_argument('--save_as', help='Save predictions with a custom prefix')
 
-    parser.add_argument('-d', '--dataset',
+    parser.add_argument('-d', '--dataset', choices=DATASETS,
                         help='Dataset name if not inferrable from the config')
-    parser.add_argument('--model_config', type=str, default=None, metavar='PATH',
-                        help='path to the json file containing the model configuration')
-    parser.add_argument('--checkpoint_path', type=str, default=None, metavar='PATH',)
-    parser.add_argument('--model_choice', type=str, default='own_e2e', metavar='PATH',
-                        help='model type: e2e or tdeed or uglf')
+    parser.add_argument('--label_dir', type=str,
+                        help='Dir with class.txt and the json labels '
+                             '(default: ../data/<dataset>)')
+    parser.add_argument('--model_choice', choices=MODEL_CHOICES,
+                        default='own_e2e')
+    parser.add_argument('--model_config', type=str, metavar='PATH',
+                        help='Path to the JSON model config '
+                             '(default: <model_dir>/model_config.json)')
+    parser.add_argument('--checkpoint_path', type=str, metavar='PATH',
+                        help='Checkpoint to load instead of the best epoch '
+                             'in <model_dir>')
+    parser.add_argument('--profile', action='store_true',
+                        help='Also report MACs and parameters (needs ptflops)')
     return parser.parse_args()
 
 
@@ -57,151 +60,79 @@ def get_last_epoch(model_dir):
         if m:
             epoch = int(m.group(1))
             last_epoch = max(last_epoch, epoch)
-    assert last_epoch >= 0
+    assert last_epoch >= 0, 'No checkpoint found in ' + model_dir
     return last_epoch
 
 
-def official_main(model_dir, frame_dir, split, no_overlap, save, save_as, dataset, model_config=None, model_choice='e2e', checkpoint_path=None):
-    config_path = os.path.join(model_dir, 'config.json')
-    with open(config_path) as fp:
-        print(fp.read())
-
-    config = load_json(config_path)
-    if checkpoint_path is not None:
-        best_epoch = None
-    elif os.path.isfile(os.path.join(model_dir, 'loss.json')):
-        best_epoch = get_best_epoch(model_dir)
-        print('Best epoch:', best_epoch)
+def get_checkpoint(model_dir):
+    if os.path.isfile(os.path.join(model_dir, 'loss.json')):
+        epoch = get_best_epoch(model_dir)
+        print('Best epoch:', epoch)
     else:
-        best_epoch = get_last_epoch(model_dir)
+        epoch = get_last_epoch(model_dir)
+    return os.path.join(model_dir, 'checkpoint_{:03d}.pt'.format(epoch)), epoch
 
-    if dataset is None:
-        dataset = config['dataset']
-    else:
-        if dataset != config['dataset']:
-            print('Dataset mismatch: {} != {}'.format(
-                dataset, config['dataset']))
 
-    classes = load_classes(os.path.join('../data', dataset, 'class.txt'))
+def print_profile(model, clip_len, crop_dim):
+    from ptflops import get_model_complexity_info
 
-    if model_config is not None and model_choice == 'own_e2e':
-        with open(model_config, 'r') as f:
-            model_config = json.load(f)
-        model_config['num_classes'] = len(classes) + 1
-        model = OwnE2EModel(model_config)
-    elif model_choice == 'tdeed' and model_config is not None:
-        with open(model_config, 'r') as f:
-            model_config = json.load(f)
-        model_config['num_classes'] = len(classes)
-        model = TDEEDModel(args=model_config)
-    elif model_choice == 'uglf':
-        with open(model_config, 'r') as f:
-            model_config = json.load(f)
-        model_config['num_classes'] = len(classes)+1
-        model = UGLFModel(model_config)
+    macs, params = get_model_complexity_info(
+        model._model, (clip_len, 3, crop_dim, crop_dim),
+        print_per_layer_stat=False, as_strings=True)
+    print('MACs: {}, Params: {}'.format(macs, params))
+
+
+def main(args):
+    model_config_path = args.model_config or os.path.join(
+        args.model_dir, 'model_config.json')
+
+    # Released checkpoints only come with a model config
+    config = {'modality': 'rgb', 'crop_dim': 224,
+              'clip_len': load_json(model_config_path)['num_frames_clip']}
+    config_path = os.path.join(args.model_dir, 'config.json')
+    if os.path.isfile(config_path):
+        config.update(load_json(config_path))
+    print(config)
+
+    dataset = args.dataset or config.get('dataset')
+    assert dataset is not None, 'Dataset is required!'
+    if dataset != config.get('dataset', dataset):
+        print('Dataset mismatch: {} != {}'.format(dataset, config['dataset']))
+
+    label_dir = args.label_dir or os.path.join('../data', dataset)
+    classes = load_classes(os.path.join(label_dir, 'class.txt'))
+
+    model, _ = build_model(args.model_choice, model_config_path, len(classes))
+
+    checkpoint_path, epoch = args.checkpoint_path, None
     if checkpoint_path is None:
-        print('Loading checkpoint from epoch', best_epoch)
-        model.load(torch.load(os.path.join(
-            model_dir, 'checkpoint_{:03d}.pt'.format(best_epoch))))
-    else:
-        print('Loading checkpoint:', checkpoint_path)
-        model.load(torch.load(checkpoint_path))
+        checkpoint_path, epoch = get_checkpoint(args.model_dir)
+    print('Loading checkpoint:', checkpoint_path)
+    model.load(torch.load(checkpoint_path, map_location='cpu'))
 
-    split_path = os.path.join('../data', dataset, '{}.json'.format(split))
     split_data = ActionSpotVideoDataset(
-        classes, split_path, frame_dir, config['modality'], config['clip_len'],
-        overlap_len=0 if no_overlap else config['clip_len'] // 2,
+        classes, os.path.join(label_dir, '{}.json'.format(args.split)),
+        args.frame_dir, config['modality'], config['clip_len'],
+        overlap_len=0 if args.no_overlap else config['clip_len'] // 2,
         crop_dim=config['crop_dim'])
 
-    pred_file = None
-    if save_as is not None:
-        pred_file = save_as
-    elif save is not None:
-        pred_file = os.path.join(
-            model_dir, 'pred-{}.{}'.format(split, best_epoch))
-        assert not os.path.exists(pred_file), pred_file
-
+    pred_file = args.save_as
+    if args.save:
+        name = 'pred-{}'.format(args.split)
+        if epoch is not None:
+            name += '.{}'.format(epoch)
+        pred_file = os.path.join(args.model_dir, name)
     if pred_file is not None:
+        os.makedirs(os.path.dirname(pred_file) or '.', exist_ok=True)
         print('Saving predictions:', pred_file)
 
-    evaluate(model, split_data, split.upper(), classes, pred_file,
-             calc_stats=False, plot_pr=True, save_scores=True,
-             high_recall_score_threshold=0.01)
-    
-    return model
+    # Run eval.py on the saved predictions to obtain mAP with and without NMS
+    evaluate(model, split_data, args.split.upper(), classes, pred_file,
+             calc_stats=False)
 
+    if args.profile:
+        print_profile(model, config['clip_len'], config['crop_dim'])
 
-
-def load_check(model, checkpoint_path):
-    ckpt = torch.load(checkpoint_path, map_location='cpu')
-    state_dict = ckpt.get('state_dict', ckpt)
-    inner = model._model
-    incompat = inner.load_state_dict(state_dict, strict=False)
-
-    all_model_keys = set(inner.state_dict().keys())
-    loaded_keys    = all_model_keys - set(incompat.missing_keys)
-    print(f"✅ Loaded {len(loaded_keys)}/{len(all_model_keys)} params")
-    print("Missing keys:")
-    print("\n".join(incompat.missing_keys))
-    print("Unexpected keys in checkpoint:")
-    print("\n".join(incompat.unexpected_keys))
-
-    return model
-
-def test_load_model():
-    # 1) load the raw checkpoint (might be nested under "state_dict")
-    ckpt = torch.load('/home/s224705071/github/AS_PED/logs/official_E2E_Reg800_(HGSM)_(CBAM)/checkpoint_024.pt', map_location='cpu')
-    state_dict = ckpt.get('state_dict', ckpt)
-
-    model_config_path = 'configs/model_configs/e2e_800_hgsm.json'
-    with open(model_config_path, 'r') as f:
-        model_config = json.load(f)
-    wrapper = OwnE2EModel(model_config, device='cpu')
-
-    inner = wrapper._model 
-    # 4) model.state_dict() is an OrderedDict of all your model’s parameters
-    incompat = inner.load_state_dict(state_dict, strict=False)
-
-    # 5) Now inspect
-    all_model_keys = set(inner.state_dict().keys())
-    loaded_keys    = all_model_keys - set(incompat.missing_keys)
-    print(f"✅ Loaded {len(loaded_keys)}/{len(all_model_keys)} params")
-    print("Missing keys:")
-    print("\n".join(incompat.missing_keys))
-    print("Unexpected keys in checkpoint:")
-    print("\n".join(incompat.unexpected_keys))
 
 if __name__ == '__main__':
-    configs = get_args()
-    model = official_main(configs.model_dir, configs.frame_dir, configs.split,
-              configs.no_overlap, configs.save, configs.save_as,
-              configs.dataset, configs.model_config, configs.model_choice, configs.checkpoint_path)
-
-
-    # model_config = 'configs/model_configs/e2e_200_mfs_at3.json'
-    # with open(model_config, 'r') as f:
-    #     model_config = json.load(f)
-    # model_config['num_classes'] = 5
-    # model = OwnE2EModel(model_config, device='cpu')
-    # # model = TDEEDModel(args=model_config, device='cpu')
-    # checkpoint_path = '../logs/official_E2E_Reg200_(MFS)_(FineDiving)_[1,2,3]_at1/checkpoint_014.pt'
-    # model = load_check(model, checkpoint_path)
-
-    print("Total parameters:", sum(p.numel() for p in model._model.parameters()))
-
-    macs, params = get_model_complexity_info(model._model, (100, 3,224,224), print_per_layer_stat=False, as_strings=True,)
-    print(f"MACs: {macs}, Params: {params}")
-
-    alpha_stack = []
-    for name, param in model._model.named_parameters():
-        if name.endswith(".alpha"):
-            alpha_array = param.data.cpu().numpy()  # shape: (6,)
-            print(f"{name} →", alpha_array)
-            alpha_stack.append(alpha_array)
-
-    if alpha_stack:
-        alpha_stack = np.stack(alpha_stack)  # shape: (num_layers, 6)
-        position_wise_mean = alpha_stack.mean(axis=0)  # shape: (6,)
-        print("Position-wise alpha means:", position_wise_mean)
-    else:
-        print("No alpha parameters found.")
+    main(get_args())

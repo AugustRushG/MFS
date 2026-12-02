@@ -1,132 +1,162 @@
-# MSAGSM
+# MFS: Multi-Focus Temporal Shifting
 
-This is the official GitHub repository for the implementation of the **Multi-Scale Attention Gate Shift Module (MSAGSM)** and the **Table Tennis Australia (TTA)** dataset.
+Code for the paper [Multi-Focus Temporal Shifting for Precise Event Spotting in Sports Videos](https://arxiv.org/abs/2507.07381).
 
----
+Official implementation of **Multi-Focus Temporal Shifting (MFS)** for precise event spotting in sports video, and home of the **Table Tennis Australia (TTA)** dataset.
 
-## 📋 Environment Setup
+MFS is a plug-in module for 2D CNN backbones. It applies multi-head spatial attention to a subset of feature channels, then runs gated temporal shifts at several dilations and fuses them with learned weights. It is selected with `"temporal_shift_mode": "mfs"` in the configs and implemented in [src/e2e/impl/mfs.py](src/e2e/impl/mfs.py).
 
-![Python](https://img.shields.io/badge/Python-3.11%2B-blue)  
-![PyTorch](https://img.shields.io/badge/PyTorch-2.6%2B-orange)
-
-We recommend using a virtual environment.  
-A sample `environment.yml` (for Conda) is provided for reference.  
-You can either use it directly or set up the environment manually based on your system.
+## Installation
 
 ```bash
-# Example (if using conda):
+git clone https://github.com/AugustRushG/MSAGSM.git
+cd MSAGSM
 conda env create -f environment.yml
-conda activate msagsm
+conda activate mfs
 ```
 
-## 📂 Dataset Preparation
+The environment uses Python 3.11 and PyTorch 2.6 with CUDA 12.4. Training and inference need a CUDA GPU. ImageNet weights for the backbone are downloaded the first time a model is built.
 
-A total of **four datasets** are used in this repository.  
+## Data
 
-For dataset construction — including frame extraction, file renaming, and data loaders — please refer to the official E2E implementation:  
-
-👉 [https://github.com/jhong93/spot](https://github.com/jhong93/spot)
-
-### 🏓 Table Tennis Australia Dataset
-
-To access the **TTA Dataset**, which will be available with the camera ready version please email us directly as this is strictly research only.
-We will send you a form to complete.  
-Once the signed form is received, we will share the dataset with you.  
-
-> **Note:**  
-> This dataset is for research purposes only and cannot be used for any commercial or other non-research activities.
-
----
-
-## 🧪 Implementation of the MSAGSM
-
-The implementation of **MSAGSM** is located in the following folder:
+Each dataset is a folder of labels and extracted frames:
 
 ```text
-<src/e2e/impl/gsm.py>
+data/
+└── tennis/
+    ├── class.txt        # one class name per line
+    ├── train.json
+    ├── val.json
+    ├── test.json
+    └── frames/
+        └── <video>/000000.jpg, 000001.jpg, ...
 ```
 
-## 🚀 Basic Usage
+Frames are numbered from 0 with six digits. Each label file is a list of videos:
 
-Below are some example commands to help you get started with running the MSAGSM implementation.
+```json
+[{"video": "<video>", "num_frames": 300, "fps": 25.0, "num_events": 1,
+  "events": [{"frame": 42, "label": "<class>"}]}]
+```
 
-### 1️⃣ Clone the repository and set up the environment
+| Dataset | `--dataset` | Source |
+|---|---|---|
+| Tennis | `tennis` | [E2E-Spot](https://github.com/jhong93/spot) |
+| FineDiving | `finediving` | [E2E-Spot](https://github.com/jhong93/spot) |
+| Figure Skating | `fs_comp`, `fs_perf` | [E2E-Spot](https://github.com/jhong93/spot) |
+| Table Tennis Australia | `tta_event` | On request, see below |
+
+Follow E2E-Spot for videos and labels. These scripts, run from `src/`, prepare the frames:
 
 ```bash
-git clone https://github.com/yourname/MSAGSM.git
-cd MSAGSM
+# Tennis or figure skating ("tennis" or "fs"); labels must already be in ../data
+python frames_as_jpg.py tennis /path/to/videos -o ../data/tennis/frames
 
-# (Optional) create and activate conda environment
-conda env create -f environment.yml
-conda activate msagsm
+# FineDiving
+python copy_frames_finediving.py /path/to/original/frames ../data/finediving/frames
 ```
 
-### 🚀 Training and Evaluation
+### TTA dataset
 
-To train a model, use the provided `train_e2e.sh` script as a reference.  
-For simplicity, the testing and evaluation commands are also included below.  
+The TTA dataset is available on request for **research use only**; commercial use is not permitted. Please contact the authors to obtain the request form. The dataset is shared once the signed form is received.
 
-Before training:
-✅ Ensure you have prepared the dataset.  
-✅ Choose the dataset you want to train on.  
-✅ Specify the frame directory and the folder name for your training logs.  
-✅ Choose a model architecture: `own_e2e`, `tdeed`, or `uglf`.
+## Usage
 
-The MSAGSM configuration files are located in the `configs/model_configs/` folder.  
-You can create a new configuration file with your preferred hyperparameters or use one of the existing ones.
+Run all commands from `src/`.
 
----
-
-### 📝 Example Commands
+### Train, test and evaluate
 
 ```bash
-# Configuration
-MODEL_CONFIG="configs/model_configs/e2e_200_mfs.json"
-DATASET="tennis"  # Options: 'tennis', 'finediving', 'fs_comp', 'tta_event'
-FOLDER_NAME="E2E_REG200_MFS_Tennis"  # Folder name for logs
-FRAME_DIR="../data/tennis/frames"
-SAVE_DIR="../logs/$FOLDER_NAME"
-MODEL_CHOICE="own_e2e"  # Options: 'own_e2e', 'tdeed', 'uglf'
-
-# Training
-torchrun --nproc_per_node=1 --rdzv-endpoint=$HOST_NODE_ADDR:0 train_e2e.py \
-    --dataset $DATASET \
-    --frame_dir $FRAME_DIR \
-    --modality 'rgb' \
-    --feature_arch $MODEL_CHOICE \
-    --temporal_arch $MODEL_CHOICE \
-    --batch_size 8 \
-    --clip_len 25 \
-    --num_epochs 50 \
-    --start_val_epoch 30 \
-    --model_config $MODEL_CONFIG \
-    --save_dir "$SAVE_DIR"
-
-# Testing
-torchrun --nproc_per_node=1 --rdzv-endpoint=$HOST_NODE_ADDR:0 test_e2e.py \
-    "$SAVE_DIR" \
-    "$FRAME_DIR" \
-    --model_choice $MODEL_CHOICE \
-    --dataset $DATASET \
-    -s 'test' \
-    --save_as "../results/$FOLDER_NAME" \
-    --model_config "$SAVE_DIR/model_config.json"
-
-# Evaluation on high recall
-echo "Evaluating on high recall..."
-python eval.py -d $DATASET -s test "../results/$FOLDER_NAME.recall.json.gz"
-
-# Evaluation on single class
-echo "Evaluating on single class..."
-python eval.py -d $DATASET -s test "../results/$FOLDER_NAME.json"
+bash train_e2e.sh
 ```
 
-### 🗄️ Checkpoints
+The script trains a model, predicts on the test split and reports mAP. Override its settings through environment variables:
 
-All pretrained and trained checkpoints can be found at the following link:
+```bash
+DATASET=finediving \
+DATA_DIR=/path/to/finediving \
+MODEL_CHOICE=uglf \
+MODEL_CONFIG=configs/model_configs/uglf_mfs_[1,2,3]_at2.json \
+RUN_NAME=uglf_mfs_finediving \
+bash train_e2e.sh
+```
 
-👉 [Checkpoints](https://anonymous.4open.science/r/MSAGSM_Checkpoints-AEF0/)
+To run the steps separately:
 
-Please download the desired checkpoint files from the folder above.
+```bash
+python train_e2e.py \
+    --dataset tennis \
+    --frame_dir ../data/tennis/frames \
+    --model_choice own_e2e \
+    --model_config configs/model_configs/e2e_200_mfs.json \
+    --batch_size 16 --clip_len 100 --num_epochs 50 --start_val_epoch 10 \
+    --save_dir ../logs/e2e_200_mfs_tennis
 
-To evaluate using the pretrained checkpoints, please refer to the provided test_checkpoints.sh script within the repository.
+python test_e2e.py ../logs/e2e_200_mfs_tennis ../data/tennis/frames \
+    --model_choice own_e2e -s test --save_as ../results/e2e_200_mfs_tennis
+
+python eval.py ../results/e2e_200_mfs_tennis.recall.json.gz -d tennis -s test
+```
+
+Labels are read from `../data/<dataset>` unless `--label_dir` is given. Add `--resume` to continue an interrupted training run, and `--profile` to `test_e2e.py` to report MACs and parameters.
+
+`test_e2e.py` writes three files: `.recall.json.gz` (all predictions with score at least 0.01, used for mAP), `.json` (the top class per frame) and `.score.json.gz` (raw scores). `eval.py` reports mAP at tolerances of 0, 1, 2 and 4 frames, with and without non-maximum suppression.
+
+## Models and configs
+
+| `--model_choice` | Architecture | Configs in `src/configs/model_configs/` |
+|---|---|---|
+| `own_e2e` | E2E-Spot | `e2e_*.json` |
+| `uglf` | UGLF | `uglf_*.json` |
+
+Main config fields:
+
+| Field | Meaning |
+|---|---|
+| `base_model` | Backbone, e.g. `regnety_002` or `resnet18` |
+| `temporal_shift_mode` | `mfs` (ours), `gsm`, `gsf`, `hgsm`, `hgsf` or `tsm` |
+| `dilations` | Temporal dilations for the multi-scale modules, e.g. `[1, 2, 3]` |
+| `num_heads` | Number of spatial attention heads for `mfs` |
+
+`num_classes` and `num_frames_clip` are set from the dataset and `--clip_len` when training. In config names, `[1,2,3]` lists the dilations and `at2` gives the number of heads.
+
+## Repository structure
+
+```text
+src/
+├── train_e2e.py, test_e2e.py, eval.py      # entry points
+├── train_e2e.sh                           # end-to-end script
+├── frames_as_jpg.py                        # frame preparation
+├── copy_frames_finediving.py
+├── configs/model_configs/                  # model configs
+└── e2e/
+    ├── impl/                               # MFS (ours), GSM, GSF, TSM, ...
+    ├── shift.py                            # inserts shift modules into backbones
+    ├── build.py                            # builds a model from a config
+    ├── e2e_model.py, uglf_model.py
+    └── frame.py, score.py, ...             # data loading and metrics
+```
+
+## Acknowledgements
+
+This code builds on [E2E-Spot](https://github.com/jhong93/spot), [UGLF](https://github.com/Fsoft-AIC/UGLF), [GSM](https://github.com/swathikirans/GSM), [GSF](https://github.com/swathikirans/GSF), TSM and ASFormer. License notices are in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) and the source file headers.
+
+## Citation
+
+If you use this code or the TTA dataset, please cite:
+
+```bibtex
+@misc{xu2025multifocustemporalshiftingprecise,
+      title={Multi-Focus Temporal Shifting for Precise Event Spotting in Sports Videos},
+      author={Hao Xu and Xinyu Wei and Sam Wells and Sunil Aryal},
+      year={2025},
+      eprint={2507.07381},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2507.07381},
+}
+```
+
+## License
+
+This project is released under the [MIT License](LICENSE). Third-party code remains under its original license. The license does not cover the TTA dataset, which is for research use only.

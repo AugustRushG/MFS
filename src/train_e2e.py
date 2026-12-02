@@ -7,22 +7,17 @@ import random
 import numpy as np
 from tabulate import tabulate
 import torch
-torch.backends.cudnn.benchmark = True
 from torch.optim.lr_scheduler import (
     ChainedScheduler, LinearLR, CosineAnnealingLR)
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-import json
 
-from e2e.modules import *
+from e2e.build import MODEL_CHOICES, build_model
 from e2e.frame import ActionSpotDataset, ActionSpotVideoDataset
 from e2e.eval import process_frame_predictions
 from e2e.io import load_json, store_json, store_gz_json, clear_files
 from e2e.dataset import DATASETS, load_classes
 from e2e.score import compute_mAPs
-from e2e.e2e_model import OwnE2EModel
-from e2e.tdeed_model import TDEEDModel
-from e2e.uglf_model import UGLFModel
 
 EPOCH_NUM_FRAMES = 500000
 
@@ -33,10 +28,6 @@ BASE_NUM_VAL_EPOCHS = 20
 INFERENCE_BATCH_SIZE = 4
 
 
-# Prevent the GRU params from going too big (cap it at a RegNet-Y 800MF)
-MAX_GRU_HIDDEN_DIM = 768
-
-
 def set_seed(seed=1):
     random.seed(seed)
     np.random.seed(seed)
@@ -45,45 +36,23 @@ def set_seed(seed=1):
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
+
 def get_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--dataset', type=str, choices=DATASETS)
-    parser.add_argument('--frame_dir', type=str, help='Path to extracted frames')
+    parser.add_argument('--dataset', type=str, choices=DATASETS, required=True)
+    parser.add_argument('--frame_dir', type=str, required=True,
+                        help='Path to extracted frames')
+    parser.add_argument('--label_dir', type=str,
+                        help='Dir with class.txt and {train,val,test}.json '
+                             '(default: ../data/<dataset>)')
     parser.add_argument('--seed', type=int, default=1, 
                         help='Random seed for training')
     parser.add_argument('--modality', type=str, choices=['rgb', 'bw', 'flow'],
                         default='rgb')
-    parser.add_argument(
-        '-m', '--feature_arch', type=str, required=True, choices=[
-            # From torchvision
-            'rn18',
-            'rn18_tsm',
-            'rn18_gsm',
-            'rn50',
-            'rn50_tsm',
-            'rn50_gsm',
-
-            # From timm (following its naming conventions)
-            'rny002',
-            'rny002_tsm',
-            'rny002_gsm',
-            'rny008',
-            'rny008_tsm',
-            'rny008_gsm',
-
-            # From timm
-            'convnextt',
-            'convnextt_tsm',
-            'convnextt_gsm',
-            # for Customized
-            'own_e2e',
-            'tdeed',
-            'uglf'
-        ], help='CNN architecture for feature extraction')
-    parser.add_argument(
-        '-t', '--temporal_arch', type=str, default='gru',
-        choices=['', 'gru', 'deeper_gru', 'mstcn', 'asformer', 'own_e2e', 'tdeed', 'uglf'],
-        help='Spotting architecture, after spatial pooling')
+    parser.add_argument('-m', '--model_choice', choices=MODEL_CHOICES,
+                        required=True, help='Model architecture')
+    parser.add_argument('--model_config', type=str, required=True,
+                        metavar='PATH', help='Path to the JSON model config')
 
     parser.add_argument('--clip_len', type=int, default=100)
     parser.add_argument('--crop_dim', type=int, default=224)
@@ -106,7 +75,8 @@ def get_args():
 
     parser.add_argument('--dilate_len', type=int, default=0,
                         help='Label dilation when training')
-    parser.add_argument('--mixup', type=bool, default=True)
+    parser.add_argument('--mixup', action=argparse.BooleanOptionalAction,
+                        default=True)
 
     parser.add_argument('-j', '--num_workers', type=int,
                         help='Base number of dataloader workers')
@@ -114,9 +84,6 @@ def get_args():
     # Sample based on foreground
     parser.add_argument('--fg_upsample', type=float)
 
-    parser.add_argument('-mgpu', '--gpu_parallel', action='store_true')
-    parser.add_argument('--model_config', type=str, default=None, metavar='PATH',
-                    help='path to the json file containing the model configuration')
     return parser.parse_args()
 
 
@@ -223,7 +190,7 @@ def get_best_epoch_and_history(save_dir, criterion):
 
 
 def get_datasets(args):
-    classes = load_classes(os.path.join('../data', args.dataset, 'class.txt'))
+    classes = load_classes(os.path.join(args.label_dir, 'class.txt'))
 
     dataset_len = EPOCH_NUM_FRAMES // args.clip_len
     dataset_kwargs = {
@@ -237,12 +204,12 @@ def get_datasets(args):
 
     print('Dataset size:', dataset_len)
     train_data = ActionSpotDataset(
-        classes, os.path.join('../data', args.dataset, 'train.json'),
+        classes, os.path.join(args.label_dir, 'train.json'),
         args.frame_dir, args.modality, args.clip_len, dataset_len,
         is_eval=False, **dataset_kwargs)
     train_data.print_info()
     val_data = ActionSpotDataset(
-        classes, os.path.join('../data', args.dataset, 'val.json'),
+        classes, os.path.join(args.label_dir, 'val.json'),
         args.frame_dir, args.modality, args.clip_len, dataset_len // 4,
         **dataset_kwargs)
     val_data.print_info()
@@ -251,7 +218,7 @@ def get_datasets(args):
     if args.criterion == 'map':
         # Only perform mAP evaluation during training if criterion is mAP
         val_data_frames = ActionSpotVideoDataset(
-            classes, os.path.join('../data', args.dataset, 'val.json'),
+            classes, os.path.join(args.label_dir, 'val.json'),
             args.frame_dir, args.modality, args.clip_len,
             crop_dim=args.crop_dim, overlap_len=0)
 
@@ -269,8 +236,6 @@ def load_from_save(
         args.save_dir, 'checkpoint_{:03d}.pt'.format(epoch))))
 
     if args.resume:
-        # print('(Resume) Train loss:', model.epoch(train_loader))
-        # print('(Resume) Val loss:', model.epoch(val_loader))
         opt_data = torch.load(os.path.join(
             args.save_dir, 'optim_{:03d}.pt'.format(epoch)))
         optimizer.load_state_dict(opt_data['optimizer_state_dict'])
@@ -281,7 +246,7 @@ def load_from_save(
         for param_group in optimizer.param_groups:
             current_lr = param_group['lr']
             if current_lr < 1e-6:
-                print(f"⚠️ Learning rate too small ({current_lr:.2e}), resetting to 1e-5")
+                print(f"Warning: Learning rate too small ({current_lr:.2e}), resetting to 1e-5")
                 param_group['lr'] = 1e-5
 
     losses, best_epoch, best_criterion = get_best_epoch_and_history(
@@ -294,8 +259,7 @@ def store_config(file_path, args, num_epochs, classes):
         'dataset': args.dataset,
         'num_classes': len(classes),
         'modality': args.modality,
-        'feature_arch': args.feature_arch,
-        'temporal_arch': args.temporal_arch,
+        'model_choice': args.model_choice,
         'clip_len': args.clip_len,
         'batch_size': args.batch_size,
         'crop_dim': args.crop_dim,
@@ -303,7 +267,6 @@ def store_config(file_path, args, num_epochs, classes):
         'warm_up_epochs': args.warm_up_epochs,
         'learning_rate': args.learning_rate,
         'start_val_epoch': args.start_val_epoch,
-        'gpu_parallel': args.gpu_parallel,
         'epoch_num_frames': EPOCH_NUM_FRAMES,
         'dilate_len': args.dilate_len,
         'mixup': args.mixup,
@@ -314,8 +277,6 @@ def store_config(file_path, args, num_epochs, classes):
 
 def get_num_train_workers(args):
     n = BASE_NUM_WORKERS * 2
-    # if args.gpu_parallel:
-    #     n *= torch.cuda.device_count()
     return min(os.cpu_count(), n)
 
 
@@ -332,6 +293,8 @@ def get_lr_scheduler(args, optimizer, num_steps_per_epoch):
 
 def main(args):
     set_seed(args.seed)
+    if args.label_dir is None:
+        args.label_dir = os.path.join('../data', args.dataset)
     if args.num_workers is not None:
         global BASE_NUM_WORKERS
         BASE_NUM_WORKERS = args.num_workers
@@ -356,28 +319,13 @@ def main(args):
         pin_memory=True, num_workers=BASE_NUM_WORKERS,
         worker_init_fn=worker_init_fn)
 
-    if args.model_config is not None and args.feature_arch == 'own_e2e':
-        with open(args.model_config, 'r') as f:
-            model_config = json.load(f)
-        model_config['num_frames_clip'] = args.clip_len
-        model_config['num_classes'] = len(classes) + 1
-        model = OwnE2EModel(model_config)
-    elif args.model_config is not None and args.feature_arch == 'tdeed':
-        with open(args.model_config, 'r') as f:
-            model_config = json.load(f)
-        model_config['num_classes'] = len(classes)
-        model = TDEEDModel(args=model_config)
-    elif args.model_config is not None and args.feature_arch == 'uglf':
-        with open(args.model_config, 'r') as f:
-            model_config = json.load(f)
-        model_config['num_classes'] = len(classes) + 1
-        model = UGLFModel(model_config)
+    model, model_config = build_model(
+        args.model_choice, args.model_config, len(classes), args.clip_len)
 
     # save the model config to the save dir
     model_config_save_path = os.path.join(args.save_dir, 'model_config.json')
     os.makedirs(args.save_dir, exist_ok=True)
-    with open(model_config_save_path, 'w') as f:
-        json.dump(model_config, f, indent=4)
+    store_json(model_config_save_path, model_config, pretty=True)
 
     optimizer, scaler = model.get_optimizer({'lr': args.learning_rate})
 
@@ -452,7 +400,7 @@ def main(args):
 
     print('Best epoch: {}\n'.format(best_epoch))
 
-    if args.save_dir is not None:
+    if best_epoch is not None:
         model.load(torch.load(os.path.join(
             args.save_dir, 'checkpoint_{:03d}.pt'.format(best_epoch))))
 
@@ -463,7 +411,7 @@ def main(args):
         eval_splits += ['test', 'challenge']
         for split in eval_splits:
             split_path = os.path.join(
-                'data', args.dataset, '{}.json'.format(split))
+                args.label_dir, '{}.json'.format(split))
             if os.path.exists(split_path):
                 split_data = ActionSpotVideoDataset(
                     classes, split_path, args.frame_dir, args.modality,
