@@ -5,11 +5,10 @@ import timm
 import math
 from .impl.tsm import TemporalShift
 from .impl.gsm import _GSM, HGSM
-from .impl.gsf import _GSF, HGSF
 from .impl.mfs import MFS
 
 # Multi-scale modules, which need `dilations` (and `num_heads` for MFS)
-MULTI_SCALE_MODES = ('hgsm', 'hgsf', 'mfs')
+MULTI_SCALE_MODES = ('hgsm', 'mfs')
 
 # Names used in the configs of previously released checkpoints
 MODE_ALIASES = {'hagsm': 'mfs'}
@@ -38,12 +37,8 @@ class GatedShift(nn.Module):
 
         if mode == 'gsm':
             self.gs = _GSM(self.fold_dim, n_segment)
-        elif mode == 'gsf':
-            self.gs = _GSF(self.fold_dim, n_segment, 100)
         elif mode == 'hgsm':
             self.gs = HGSM(self.fold_dim, n_segment, dilations=dilations)
-        elif mode == 'hgsf':
-            self.gs = HGSF(self.fold_dim, n_segment, dilations=dilations)
         elif mode == 'mfs':
             self.gs = MFS(self.fold_dim, n_segment, dilations=dilations,
                           num_heads=num_heads)
@@ -70,7 +65,7 @@ class GatedShift(nn.Module):
 
 def make_temporal_shift(net, clip_len, mode, configs=None):
     mode = MODE_ALIASES.get(mode, mode)
-    if mode not in ('tsm', 'gsm', 'gsf', *MULTI_SCALE_MODES):
+    if mode not in ('tsm', 'gsm', *MULTI_SCALE_MODES):
         raise ValueError('Unknown temporal shift mode: {}'.format(mode))
 
     def _build_shift(net):

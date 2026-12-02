@@ -114,7 +114,7 @@ Main config fields:
 | Field | Meaning |
 |---|---|
 | `base_model` | Backbone, e.g. `regnety_002` or `resnet18` |
-| `temporal_shift_mode` | `mfs` (ours), `gsm`, `gsf`, `hgsm`, `hgsf` or `tsm` |
+| `temporal_shift_mode` | `mfs` (ours), `gsm`, `hgsm` or `tsm` |
 | `dilations` | Temporal dilations for the multi-scale modules, e.g. `[1, 2, 3]` |
 | `num_heads` | Number of spatial attention heads for `mfs` |
 
@@ -130,7 +130,7 @@ src/
 ├── copy_frames_finediving.py
 ├── configs/model_configs/                  # model configs
 └── e2e/
-    ├── impl/                               # MFS (ours), GSM, GSF, TSM, ...
+    ├── impl/                               # MFS (ours), GSM, TSM, ...
     ├── shift.py                            # inserts shift modules into backbones
     ├── build.py                            # builds a model from a config
     ├── e2e_model.py, uglf_model.py
@@ -139,7 +139,7 @@ src/
 
 ## Acknowledgements
 
-This code builds on [E2E-Spot](https://github.com/jhong93/spot), [UGLF](https://github.com/Fsoft-AIC/UGLF), [GSM](https://github.com/swathikirans/GSM), [GSF](https://github.com/swathikirans/GSF), TSM and ASFormer. License notices are in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) and the source file headers.
+This code builds on [E2E-Spot](https://github.com/jhong93/spot), [UGLF](https://github.com/Fsoft-AIC/UGLF), [GSM](https://github.com/swathikirans/GSM), TSM and ASFormer. License notices are in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) and the source file headers.
 
 ## Citation
 
