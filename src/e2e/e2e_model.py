@@ -1,4 +1,3 @@
-import torchvision
 import timm
 import torch.nn as nn
 import torch.nn.functional as F
@@ -7,7 +6,7 @@ from torchvision.models import ResNet18_Weights, ResNet50_Weights
 import torch
 from contextlib import nullcontext
 from .common import step, BaseRGBModel
-from .shift import make_temporal_shift as own_make_temporal_shift
+from .shift import make_temporal_shift
 from .impl.cbam import CBAM
 from tqdm import tqdm
 from .modules import FCPrediction, GRUPrediction
@@ -25,10 +24,6 @@ def replace_se_with_cbam(model):
             block.se = CBAM(original_channels, r=16)
     print("Replace SE with CBAM", flush=True)
     return model
-
-# Prevent the GRU params from going too big (cap it at a RegNet-Y 800MF)
-MAX_GRU_HIDDEN_DIM = 768
-
 
 
 class OwnE2EModel(BaseRGBModel):
@@ -53,22 +48,14 @@ class OwnE2EModel(BaseRGBModel):
                 feat_dim = features.fc.in_features
                 features.fc = nn.Identity()
             
-            elif base_model in ['convnext_tiny']:
-                features = timm.create_model('convnext_tiny', pretrained=True)
-                feat_dim = features.head.fc.in_features
-                features.head.fc = nn.Identity()
-
             else:
                 raise ValueError(f"Unsupported base model: {base_model}")
             
+            self._require_clip_len = -1
             temporal_shift_mode = model_config['temporal_shift_mode']
             if temporal_shift_mode is not None:
                 # Add Temporal Shift Modules
-                if temporal_shift_mode in ('hgsm', 'hgsf', 'mfs'):
-                    module_config = {'dilations': model_config['dilations'], 'num_heads': model_config['num_heads']}
-                else:
-                    module_config = None
-                own_make_temporal_shift(features, clip_len, mode=temporal_shift_mode, configs=module_config)
+                make_temporal_shift(features, clip_len, mode=temporal_shift_mode, configs=model_config)
                 self._require_clip_len = clip_len
 
             if model_config['cbam']:
@@ -129,6 +116,7 @@ class OwnE2EModel(BaseRGBModel):
 
         self._model.to(device)
         self._num_classes = model_config['num_classes']
+
     def epoch(self, loader, optimizer=None, scaler=None, lr_scheduler=None,
               acc_grad_iter=1, fg_weight=5):
         if optimizer is None:
@@ -191,19 +179,4 @@ class OwnE2EModel(BaseRGBModel):
                 pred = pred[-1]
             pred = torch.softmax(pred, axis=2)
             pred_cls = torch.argmax(pred, axis=2)
-            return pred_cls.cpu().numpy(), pred.cpu().numpy()
-
-
-
-if __name__ == '__main__':
-    import json
-    model_config_path = 'configs/model_configs/e2e_res18_deepmfs.json'
-    with open(model_config_path, 'r') as f:
-        model_config = json.load(f)
-    device = 'cpu'
-    model = OwnE2EModel(model_config, device)
-    # print(model._model)
-    # exit()
-    dummy_input = torch.randn([8, 100, 3, 224, 224])
-    output = model._model(dummy_input)
-    print(output.shape)
+            return pred_cls.cpu().numpy(), pred.float().cpu().numpy()

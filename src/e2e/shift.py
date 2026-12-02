@@ -5,95 +5,78 @@ import timm
 import math
 from .impl.tsm import TemporalShift
 from .impl.gsm import _GSM, HGSM
-from .impl.gsf import _GSF, HGSF
 from .impl.mfs import MFS
 
+# Multi-scale modules, which need `dilations` (and `num_heads` for MFS)
+MULTI_SCALE_MODES = ('hgsm', 'mfs')
+
+# Names used in the configs of previously released checkpoints
+MODE_ALIASES = {'hagsm': 'mfs'}
+
+
+def _get_in_channels(net):
+    if isinstance(net, torchvision.models.resnet.BasicBlock):
+        return net.conv1.in_channels
+    if isinstance(net, torchvision.ops.misc.ConvNormActivation):
+        return net[0].in_channels
+    if isinstance(net, timm.layers.conv_bn_act.ConvBnAct):
+        return net.conv.in_channels
+    if isinstance(net, nn.Conv2d):
+        return net.in_channels
+    raise NotImplementedError(type(net))
+
+
 class GatedShift(nn.Module):
-    def __init__(self, net, n_segment, n_div, mode):
-        super(GatedShift, self).__init__()
+    """Apply a gated shift module to the first 1/n_div channels, then `net`."""
 
-        if isinstance(net, torchvision.models.resnet.BasicBlock):
-            channels = net.conv1.in_channels
-        elif isinstance(net, torchvision.ops.misc.ConvNormActivation):
-            channels = net[0].in_channels
-        elif isinstance(net, timm.layers.conv_bn_act.ConvBnAct):
-            channels = net.conv.in_channels
-        elif isinstance(net, nn.Conv2d):
-            channels = net.in_channels
-        else:
-            raise NotImplementedError(type(net))
-
+    def __init__(self, net, n_segment, n_div, mode, dilations=None,
+                 num_heads=None):
+        super().__init__()
+        channels = _get_in_channels(net)
         self.fold_dim = math.ceil(channels // n_div / 4) * 4
+
         if mode == 'gsm':
             self.gs = _GSM(self.fold_dim, n_segment)
-            print('=> Using GSM, fold dim: {} / {}'.format(
-                self.fold_dim, channels), flush=True)
-        elif mode == 'gsf':
-            self.gs = _GSF(self.fold_dim, n_segment, 100)
-            print('=> Using GSF, fold dim: {} / {}'.format(
-                self.fold_dim, channels), flush=True)
-        self.net = net
-        self.n_segment = n_segment
-       
-
-    def forward(self, x):
-        y = torch.zeros_like(x)
-        y[:, :self.fold_dim, :, :] = self.gs(x[:, :self.fold_dim, :, :])
-        y[:, self.fold_dim:, :, :] = x[:, self.fold_dim:, :, :]
-        return self.net(y)
-    
-
-class HGatedShift(nn.Module):
-    def __init__(self, net, n_segment, n_div, mode, dilations, num_heads):
-        super(HGatedShift, self).__init__()
-
-        if isinstance(net, torchvision.models.resnet.BasicBlock):
-            channels = net.conv1.in_channels
-        elif isinstance(net, torchvision.ops.misc.ConvNormActivation):
-            channels = net[0].in_channels
-        elif isinstance(net, timm.layers.conv_bn_act.ConvBnAct):
-            channels = net.conv.in_channels
-        elif isinstance(net, nn.Conv2d):
-            channels = net.in_channels
-        else:
-            raise NotImplementedError(type(net))
-
-        self.fold_dim = math.ceil(channels // n_div / 4) * 4
-        if mode == 'hgsm':
+        elif mode == 'hgsm':
             self.gs = HGSM(self.fold_dim, n_segment, dilations=dilations)
-            print('=> Using HGSM, fold dim: {} / {}, {}'.format(
-                self.fold_dim, channels, dilations), flush=True)
-        elif mode == 'hgsf':
-            self.gs = HGSF(self.fold_dim, n_segment, dilations=dilations)
-            print('=> Using HGSF, fold dim: {} / {}, {}'.format(
-                self.fold_dim, channels, dilations), flush=True)
         elif mode == 'mfs':
-            self.gs = MFS(self.fold_dim, n_segment, dilations=dilations, num_heads=num_heads)
-            print('=> Using MFS, fold dim: {} / {}, {}, number of heads {}'.format(
-                self.fold_dim, channels, dilations, num_heads), flush=True)
+            self.gs = MFS(self.fold_dim, n_segment, dilations=dilations,
+                          num_heads=num_heads)
+        else:
+            raise ValueError('Unknown gated shift mode: {}'.format(mode))
+
+        info = '=> Using {}, fold dim: {} / {}'.format(
+            mode.upper(), self.fold_dim, channels)
+        if mode in MULTI_SCALE_MODES:
+            info += ', dilations: {}'.format(dilations)
+        if mode == 'mfs':
+            info += ', heads: {}'.format(num_heads)
+        print(info, flush=True)
+
         self.net = net
         self.n_segment = n_segment
-       
 
     def forward(self, x):
         y = torch.zeros_like(x)
         y[:, :self.fold_dim, :, :] = self.gs(x[:, :self.fold_dim, :, :])
         y[:, self.fold_dim:, :, :] = x[:, self.fold_dim:, :, :]
         return self.net(y)
-
 
 
 def make_temporal_shift(net, clip_len, mode, configs=None):
+    mode = MODE_ALIASES.get(mode, mode)
+    if mode not in ('tsm', 'gsm', *MULTI_SCALE_MODES):
+        raise ValueError('Unknown temporal shift mode: {}'.format(mode))
 
     def _build_shift(net):
-        if mode == 'gsm' or mode == 'gsf':
-            return GatedShift(net, n_segment=clip_len, n_div=4, mode=mode)
-        elif mode == 'hgsm' or mode == 'hgsf' or mode == 'mfs':
-            dilations = configs['dilations']
-            num_heads = configs['num_heads']
-            return HGatedShift(net, n_segment=clip_len, n_div=4, mode=mode, dilations=dilations, num_heads=num_heads)
-        else:
+        if mode == 'tsm':
             return TemporalShift(net, n_segment=clip_len, n_div=8)
+        kwargs = {}
+        if mode in MULTI_SCALE_MODES:
+            kwargs['dilations'] = configs['dilations']
+            if mode == 'mfs':
+                kwargs['num_heads'] = configs['num_heads']
+        return GatedShift(net, n_segment=clip_len, n_div=4, mode=mode, **kwargs)
 
     if isinstance(net, torchvision.models.ResNet):
         n_round = 1
@@ -116,9 +99,6 @@ def make_temporal_shift(net, clip_len, mode, configs=None):
 
     elif isinstance(net, timm.models.regnet.RegNet):
         n_round = 1
-        # if len(list(net.trunk_output.block3.children())) >= 23:
-        #     n_round = 2
-        #     print('=> Using n_round {} to insert temporal shift'.format(n_round))
 
         def make_block_temporal(stage):
             blocks = list(stage.children())
@@ -136,9 +116,6 @@ def make_temporal_shift(net, clip_len, mode, configs=None):
 
     elif isinstance(net, timm.models.convnext.ConvNeXt):
         n_round = 1
-        # if len(list(net.stages[2].children())) >= 23:
-        #     n_round = 2
-        #     print('=> Using n_round {} to insert temporal shift'.format(n_round))
 
         def make_block_temporal(stage):
             blocks = list(stage.blocks)
@@ -157,7 +134,3 @@ def make_temporal_shift(net, clip_len, mode, configs=None):
 
     else:
         raise NotImplementedError('Unsupported architecture')
-
-
-
-

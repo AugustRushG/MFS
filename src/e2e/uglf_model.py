@@ -47,14 +47,11 @@ class UGLFModel(BaseRGBModel):
             else:
                 raise ValueError(f"Unsupported base model: {base_model}")
 
+            self._require_clip_len = -1
             temporal_shift_mode = args['temporal_shift_mode']
             if temporal_shift_mode is not None:
                 # Add Temporal Shift Modules
-                if temporal_shift_mode in ('hgsm', 'hgsf', 'mfs'):
-                    module_config = {'dilations': args['dilations'], 'num_heads': args['num_heads']}
-                else:
-                    module_config = None
-                make_temporal_shift(features, self._clip_len, mode=temporal_shift_mode, configs=module_config)
+                make_temporal_shift(features, self._clip_len, mode=temporal_shift_mode, configs=args)
                 self._require_clip_len = self._clip_len
 
 
@@ -171,7 +168,7 @@ class UGLFModel(BaseRGBModel):
                 label = label.flatten() if len(label.shape) == 2 \
                     else label.view(-1, label.shape[-1])
 
-                with torch.autocast(device_type='cuda'):
+                with torch.autocast(device_type=self.device):
                     pred = self._model(frame, glip_feat, glip_mask)
 
                     loss = 0.
@@ -205,7 +202,7 @@ class UGLFModel(BaseRGBModel):
 
         self._model.eval()
         with torch.no_grad():
-            with torch.autocast(device_type='cuda') if use_amp else nullcontext():
+            with torch.autocast(device_type=self.device) if use_amp else nullcontext():
                 pred = self._model(seq, glip_feat, glip_mask)
             if isinstance(pred, tuple):
                 pred = pred[0]
@@ -214,18 +211,4 @@ class UGLFModel(BaseRGBModel):
             else:
                 pred = torch.softmax(pred, axis=2)
             pred_cls = torch.argmax(pred, axis=2)
-            return pred_cls.cpu().numpy(), pred.cpu().numpy()
-
-
-
-if __name__ == '__main__':
-    import json
-    model_config_path = 'configs/model_configs/uglf_small.json'
-    with open(model_config_path, 'r') as f:
-        model_config = json.load(f)
-    device = 'cpu'
-    model = UGLFModel(model_config, device)
-
-    dummy_input = torch.randn([8, 100, 3, 224, 224])
-    output = model._model(dummy_input)
-    print(output.shape)
+            return pred_cls.cpu().numpy(), pred.float().cpu().numpy()
