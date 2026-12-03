@@ -1,8 +1,8 @@
 # MFS: Multi-Focus Temporal Shifting
 
-Code for the paper [Multi-Focus Temporal Shifting for Precise Event Spotting in Sports Videos](https://arxiv.org/abs/2507.07381).
+Code for the ICME 2026 paper [Multi-Focus Temporal Shifting for Precise Event Spotting in Sports Videos](https://doi.org/10.1109/ICME66108.2026.11791953) ([arXiv](https://arxiv.org/abs/2507.07381)).
 
-Official implementation of **Multi-Focus Temporal Shifting (MFS)** for precise event spotting in sports video, and home of the **Table Tennis Australia (TTA)** dataset.
+Official implementation of **Multi-Focus Temporal Shifting (MFS)** for precise event spotting in sports video, and home of the **Table Tennis Australia (TTA)** dataset, available on [Hugging Face](https://huggingface.co/datasets/AugustRushG123/tta_event).
 
 MFS is a plug-in module for 2D CNN backbones. It applies multi-head spatial attention to a subset of feature channels, then runs gated temporal shifts at several dilations and fuses them with learned weights. It is selected with `"temporal_shift_mode": "mfs"` in the configs and implemented in [src/e2e/impl/mfs.py](src/e2e/impl/mfs.py).
 
@@ -44,7 +44,7 @@ Frames are numbered from 0 with six digits. Each label file is a list of videos:
 | Tennis | `tennis` | [E2E-Spot](https://github.com/jhong93/spot) |
 | FineDiving | `finediving` | [E2E-Spot](https://github.com/jhong93/spot) |
 | Figure Skating | `fs_comp`, `fs_perf` | [E2E-Spot](https://github.com/jhong93/spot) |
-| Table Tennis Australia | `tta_event` | On request, see below |
+| Table Tennis Australia | `tta_event` | [Hugging Face](https://huggingface.co/datasets/AugustRushG123/tta_event) (gated), see below |
 
 Follow E2E-Spot for videos and labels. These scripts, run from `src/`, prepare the frames:
 
@@ -58,7 +58,21 @@ python copy_frames_finediving.py /path/to/original/frames ../data/finediving/fra
 
 ### TTA dataset
 
-The TTA dataset is available on request for **research use only**; commercial use is not permitted. Please contact the authors to obtain the request form. The dataset is shared once the signed form is received.
+The TTA dataset (15 videos, 4,878 events, 8 classes) is hosted on Hugging Face: [AugustRushG123/tta_event](https://huggingface.co/datasets/AugustRushG123/tta_event). It is gated and for **non-commercial research and education only**. Redistribution is not permitted, and any work that uses the dataset must [cite our paper](#citation).
+
+1. Log in to Hugging Face, open the [dataset page](https://huggingface.co/datasets/AugustRushG123/tta_event) and accept the terms.
+2. From the repository root, download the videos and labels, then extract the frames:
+
+```bash
+pip install -U huggingface_hub opencv-python
+hf auth login
+hf download AugustRushG123/tta_event --repo-type dataset --local-dir data/tta_event
+
+cd data/tta_event
+python extract_frames.py extract --videos videos --frames frames
+```
+
+Frames are resized to 398x224 by default.
 
 ## Usage
 
@@ -143,20 +157,21 @@ This code builds on [E2E-Spot](https://github.com/jhong93/spot), [UGLF](https://
 
 ## Citation
 
-If you use this code or the TTA dataset, please cite:
+If you use this code, please cite our paper. Citation is required for any work that uses the TTA dataset:
 
 ```bibtex
-@misc{xu2025multifocustemporalshiftingprecise,
-      title={Multi-Focus Temporal Shifting for Precise Event Spotting in Sports Videos},
-      author={Hao Xu and Xinyu Wei and Sam Wells and Sunil Aryal},
-      year={2025},
-      eprint={2507.07381},
-      archivePrefix={arXiv},
-      primaryClass={cs.CV},
-      url={https://arxiv.org/abs/2507.07381},
-}
+@INPROCEEDINGS{11791953,
+  author={Xu, Hao and Wei, Xinyu and Wells, Sam and Aryal, Sunil},
+  booktitle={2026 IEEE International Conference on Multimedia and Expo (ICME)}, 
+  title={Multi-Focus Temporal Shifting for Precise Event Spotting in Sports Videos}, 
+  year={2026},
+  volume={},
+  number={},
+  pages={1-6},
+  keywords={Modeling;Sports;Videos;Distance measurement;Printing;Conferences;GSM;Modules (abstract algebra);Computer vision;Computers;Video Event Detection;Temporal Modelling},
+  doi={10.1109/ICME66108.2026.11791953}}
 ```
 
 ## License
 
-This project is released under the [MIT License](LICENSE). Third-party code remains under its original license. The license does not cover the TTA dataset, which is for research use only.
+This project is released under the [MIT License](LICENSE). Third-party code remains under its original license. The MIT License does not cover the TTA dataset, which has its own [non-commercial research terms](https://huggingface.co/datasets/AugustRushG123/tta_event/blob/main/LICENSE).
